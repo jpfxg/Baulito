@@ -1,5 +1,6 @@
 package com.example.baulito
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -752,6 +753,9 @@ fun PdfLibraryTab(
     onEditBook: (PdfBook) -> Unit,
     onOpenTagManager: () -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val isExpandedScreen = configuration.screenWidthDp >= 600
+
     var selectedStatus by remember { mutableStateOf<ReadingStatus?>(null) }
     var selectedTagId by remember { mutableStateOf<String?>(null) }
     var selectedAuthor by remember { mutableStateOf<String?>(null) }
@@ -783,25 +787,30 @@ fun PdfLibraryTab(
     }
 
     val favoriteBooks = remember(books) {
-        books.filter { it.isFavorite }.sortedByDescending { it.addedTimestamp }
+        books.filter { it.isFavorite }
     }
 
     val currentReading = remember(books) {
-        books.filter { it.safeStatus == ReadingStatus.READING }
-            .maxByOrNull { it.addedTimestamp }
+        books.firstOrNull { it.safeStatus == ReadingStatus.READING }
     }
 
     val readingCount = remember(books) { books.count { it.safeStatus == ReadingStatus.READING } }
     val completedCount = remember(books) { books.count { it.safeStatus == ReadingStatus.COMPLETED } }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 108.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        columns = GridCells.Adaptive(minSize = if (isExpandedScreen) 156.dp else 148.dp),
+        contentPadding = PaddingValues(
+            start = 18.dp,
+            end = 18.dp,
+            top = 16.dp,
+            bottom = 132.dp
+        ),
+        horizontalArrangement = Arrangement.spacedBy(if (isExpandedScreen) 16.dp else 18.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        item(span = { GridItemSpan(2) }) {
+        // 1. CABECERA HERO DE ANCHO COMPLETO (EVITA HUECOS EN TABLETS)
+        item(span = { GridItemSpan(maxLineSpan) }) {
             ExpressiveLibraryHeader(
                 totalBooks = books.size,
                 readingCount = readingCount,
@@ -811,8 +820,9 @@ fun PdfLibraryTab(
             )
         }
 
+        // 2. CARRUSEL QUICK PICKS • FAVORITOS DE ANCHO COMPLETO
         if (favoriteBooks.isNotEmpty()) {
-            item(span = { GridItemSpan(2) }) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 FavoritesHeroQuickPicks(
                     favorites = favoriteBooks,
                     onSelectBook = onSelectBook
@@ -820,168 +830,72 @@ fun PdfLibraryTab(
             }
         }
 
-        item(span = { GridItemSpan(2) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExpressiveFilterPillBar(
-                    selectedFilter = selectedStatus,
-                    totalCount = books.size,
-                    onSelectFilter = { selectedStatus = it }
-                )
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // 3. FILTROS Y ETIQUETAS DE ANCHO COMPLETO ENCIMA DE LA GRILLA
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            if (isExpandedScreen) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    item {
-                        Box {
-                            Surface(
-                                onClick = { showSortMenu = true },
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                ) {
-                                    Icon(Icons.Rounded.SortByAlpha, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(sortOption.label, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                            DropdownMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false },
-                                shape = RoundedCornerShape(18.dp)
-                            ) {
-                                LibrarySortOption.entries.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = { Text(option.label) },
-                                        leadingIcon = {
-                                            if (sortOption == option) Icon(Icons.Rounded.Check, null)
-                                        },
-                                        onClick = {
-                                            sortOption = option
-                                            showSortMenu = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ExpressiveFilterPillBar(
+                        selectedFilter = selectedStatus,
+                        totalCount = books.size,
+                        onSelectFilter = { selectedStatus = it }
+                    )
 
-                    if (distinctAuthors.isNotEmpty()) {
-                        item {
-                            Box {
-                                Surface(
-                                    onClick = { showAuthorMenu = true },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (selectedAuthor != null)
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    else
-                                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Person, null, Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = selectedAuthor ?: "Autor",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                DropdownMenu(
-                                    expanded = showAuthorMenu,
-                                    onDismissRequest = { showAuthorMenu = false },
-                                    shape = RoundedCornerShape(18.dp)
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Todos los autores") },
-                                        onClick = {
-                                            selectedAuthor = null
-                                            showAuthorMenu = false
-                                        }
-                                    )
-                                    distinctAuthors.forEach { authorName ->
-                                        DropdownMenuItem(
-                                            text = { Text(authorName) },
-                                            onClick = {
-                                                selectedAuthor = authorName
-                                                showAuthorMenu = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Spacer(modifier = Modifier.width(12.dp))
 
-                    items(tags, key = { it.id }) { tag ->
-                        val isSelected = selectedTagId == tag.id
-                        val tagColor = Color(tag.colorHex)
-                        Surface(
-                            onClick = { selectedTagId = if (isSelected) null else tag.id },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) tagColor else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, tagColor.copy(alpha = 0.7f))
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(if (isSelected) Color.White else tagColor)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = tag.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
+                    LibrarySecondaryFiltersRow(
+                        sortOption = sortOption,
+                        showSortMenu = showSortMenu,
+                        onShowSortMenuChange = { showSortMenu = it },
+                        onSelectSortOption = { sortOption = it },
+                        distinctAuthors = distinctAuthors,
+                        selectedAuthor = selectedAuthor,
+                        showAuthorMenu = showAuthorMenu,
+                        onShowAuthorMenuChange = { showAuthorMenu = it },
+                        onSelectAuthor = { selectedAuthor = it },
+                        tags = tags,
+                        selectedTagId = selectedTagId,
+                        onToggleTag = { tagId ->
+                            selectedTagId = if (selectedTagId == tagId) null else tagId
+                        },
+                        onOpenTagManager = onOpenTagManager
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ExpressiveFilterPillBar(
+                        selectedFilter = selectedStatus,
+                        totalCount = books.size,
+                        onSelectFilter = { selectedStatus = it }
+                    )
 
-                    item {
-                        Surface(
-                            onClick = onOpenTagManager,
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.NewLabel,
-                                    contentDescription = "Etiquetas",
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "Etiquetas",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                        }
-                    }
+                    LibrarySecondaryFiltersRow(
+                        sortOption = sortOption,
+                        showSortMenu = showSortMenu,
+                        onShowSortMenuChange = { showSortMenu = it },
+                        onSelectSortOption = { sortOption = it },
+                        distinctAuthors = distinctAuthors,
+                        selectedAuthor = selectedAuthor,
+                        showAuthorMenu = showAuthorMenu,
+                        onShowAuthorMenuChange = { showAuthorMenu = it },
+                        onSelectAuthor = { selectedAuthor = it },
+                        tags = tags,
+                        selectedTagId = selectedTagId,
+                        onToggleTag = { tagId ->
+                            selectedTagId = if (selectedTagId == tagId) null else tagId
+                        },
+                        onOpenTagManager = onOpenTagManager
+                    )
                 }
             }
         }
 
+        // 4. ESTADO VACÍO O GRILLA SIMÉTRICA DE LIBROS
         if (filteredAndSortedBooks.isEmpty()) {
-            item(span = { GridItemSpan(2) }) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1008,7 +922,7 @@ fun PdfLibraryTab(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Importa uno o varios PDFs o mantén presionado un libro para ver sus opciones.",
+                            text = "Importa un PDF o mantén presionado un libro para ver sus opciones.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -1027,6 +941,173 @@ fun PdfLibraryTab(
                         onEditBook(book.copy(isFavorite = !book.isFavorite))
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibrarySecondaryFiltersRow(
+    sortOption: LibrarySortOption,
+    showSortMenu: Boolean,
+    onShowSortMenuChange: (Boolean) -> Unit,
+    onSelectSortOption: (LibrarySortOption) -> Unit,
+    distinctAuthors: List<String>,
+    selectedAuthor: String?,
+    showAuthorMenu: Boolean,
+    onShowAuthorMenuChange: (Boolean) -> Unit,
+    onSelectAuthor: (String?) -> Unit,
+    tags: List<BookTag>,
+    selectedTagId: String?,
+    onToggleTag: (String) -> Unit,
+    onOpenTagManager: () -> Unit
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        item {
+            Box {
+                Surface(
+                    onClick = { onShowSortMenuChange(true) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.SortByAlpha, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(sortOption.label, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                DropdownMenu(
+                    expanded = showSortMenu,
+                    onDismissRequest = { onShowSortMenuChange(false) },
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    LibrarySortOption.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.label) },
+                            leadingIcon = {
+                                if (sortOption == option) Icon(Icons.Rounded.Check, null)
+                            },
+                            onClick = {
+                                onSelectSortOption(option)
+                                onShowSortMenuChange(false)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (distinctAuthors.isNotEmpty()) {
+            item {
+                Box {
+                    Surface(
+                        onClick = { onShowAuthorMenuChange(true) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selectedAuthor != null)
+                            MaterialTheme.colorScheme.primaryContainer
+                        else
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Person, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = selectedAuthor ?: "Autor",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showAuthorMenu,
+                        onDismissRequest = { onShowAuthorMenuChange(false) },
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Todos los autores") },
+                            onClick = {
+                                onSelectAuthor(null)
+                                onShowAuthorMenuChange(false)
+                            }
+                        )
+                        distinctAuthors.forEach { authorName ->
+                            DropdownMenuItem(
+                                text = { Text(authorName) },
+                                onClick = {
+                                    onSelectAuthor(authorName)
+                                    onShowAuthorMenuChange(false)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        items(tags, key = { it.id }) { tag ->
+            val isSelected = selectedTagId == tag.id
+            val tagColor = Color(tag.colorHex)
+            Surface(
+                onClick = { onToggleTag(tag.id) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSelected) tagColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, tagColor.copy(alpha = 0.7f))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (isSelected) Color.White else tagColor)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = tag.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                onClick = onOpenTagManager,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.NewLabel,
+                        contentDescription = "Etiquetas",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Etiquetas",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
             }
         }
     }

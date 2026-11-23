@@ -1,6 +1,7 @@
 package com.example.baulito
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -255,11 +257,32 @@ fun PdfViewerScreen(
         }
     }
 
+    // Cálculo adaptable para Vertical, Horizontal y Tablets:
+    // Ajusta la página dentro del rectángulo disponible sin recortarla nunca
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val screenWidthDp = configuration.screenWidthDp.dp
     val screenHeightDp = configuration.screenHeightDp.dp
-    val cardWidthDp = (screenWidthDp - 32.dp).coerceAtLeast(200.dp)
-    val naturalCardHeightDp = (cardWidthDp / pageAspectRatio).coerceIn(260.dp, screenHeightDp * 0.78f)
-    val verticalPeekPadding = ((screenHeightDp - naturalCardHeightDp) / 2f).coerceAtLeast(36.dp)
+
+    val horizontalMargin = if (isLandscape) 64.dp else 16.dp
+    val maxAvailableWidth = (screenWidthDp - horizontalMargin * 2).coerceAtLeast(180.dp)
+    val maxAvailableHeight = if (isLandscape) {
+        (screenHeightDp * 0.84f).coerceAtLeast(180.dp)
+    } else {
+        (screenHeightDp * 0.78f).coerceAtLeast(260.dp)
+    }
+
+    val fittedCardWidthDp: Dp
+    val fittedCardHeightDp: Dp
+    if (maxAvailableWidth / pageAspectRatio <= maxAvailableHeight) {
+        fittedCardWidthDp = maxAvailableWidth
+        fittedCardHeightDp = maxAvailableWidth / pageAspectRatio
+    } else {
+        fittedCardHeightDp = maxAvailableHeight
+        fittedCardWidthDp = maxAvailableHeight * pageAspectRatio
+    }
+
+    val verticalPeekPadding = ((screenHeightDp - fittedCardHeightDp) / 2f)
+        .coerceAtLeast(if (isLandscape) 18.dp else 36.dp)
 
     // Tokens cromáticos cohesivos derivados del ícono de la app
     val iconAccent = colorScheme.primary
@@ -320,11 +343,11 @@ fun PdfViewerScreen(
 
                     VerticalPager(
                         state = pagerState,
-                        pageSize = PageSize.Fixed(naturalCardHeightDp),
+                        pageSize = PageSize.Fixed(fittedCardHeightDp),
                         userScrollEnabled = allowPagerScroll,
                         beyondViewportPageCount = 1,
                         contentPadding = PaddingValues(vertical = verticalPeekPadding),
-                        pageSpacing = 14.dp,
+                        pageSpacing = if (isLandscape) 12.dp else 14.dp,
                         modifier = Modifier.fillMaxSize()
                     ) { pageIndex ->
                         val pageHighlights = remember(highlights, pageIndex) {
@@ -355,6 +378,10 @@ fun PdfViewerScreen(
                                 renderMutex = renderMutex,
                                 pageIndex = pageIndex,
                                 isCurrentPage = pagerState.currentPage == pageIndex,
+                                fallbackWidthDp = fittedCardWidthDp,
+                                fallbackHeightDp = fittedCardHeightDp,
+                                maxContainerWidthDp = maxAvailableWidth,
+                                maxContainerHeightDp = maxAvailableHeight,
                                 highlights = pageHighlights,
                                 isHighlightMode = isHighlightMode,
                                 isZoomLocked = isZoomLocked,
@@ -394,7 +421,7 @@ fun PdfViewerScreen(
                 }
             }
 
-            // BARRA SUPERIOR EXPRESSIVE COHESIVA (TÍTULO E ICONOS EN BLANCO, SUBTÍTULO ACENTO DEL ÍCONO)
+            // BARRA SUPERIOR EXPRESSIVE COHESIVA (CON ANCHO MÁXIMO PARA TABLETS Y HORIZONTAL)
             AnimatedVisibility(
                 visible = showControls,
                 enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + slideInVertically { -it },
@@ -409,6 +436,7 @@ fun PdfViewerScreen(
                     modifier = Modifier
                         .then(if (!isFullscreen) Modifier.statusBarsPadding() else Modifier)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .widthIn(max = 680.dp)
                         .fillMaxWidth()
                 ) {
                     Row(
@@ -457,7 +485,6 @@ fun PdfViewerScreen(
                             )
                         }
 
-                        // Candado de zoom
                         FilledTonalIconButton(
                             onClick = { isZoomLocked = !isZoomLocked },
                             shape = RoundedCornerShape(14.dp),
@@ -475,7 +502,6 @@ fun PdfViewerScreen(
 
                         Spacer(modifier = Modifier.width(6.dp))
 
-                        // Subrayar
                         FilledTonalIconButton(
                             onClick = { isHighlightMode = !isHighlightMode },
                             shape = RoundedCornerShape(14.dp),
@@ -491,7 +517,6 @@ fun PdfViewerScreen(
                             )
                         }
 
-                        // Menú de 3 puntos en blanco
                         Box {
                             IconButton(onClick = { showMoreMenu = true }) {
                                 Icon(
@@ -635,7 +660,7 @@ fun PdfViewerScreen(
                 }
             }
 
-            // DOCK INFERIOR EXPRESSIVE BOLD COHESIVO
+            // DOCK INFERIOR EXPRESSIVE BOLD COHESIVO (CON ANCHO MÁXIMO PARA TABLETS Y HORIZONTAL)
             AnimatedVisibility(
                 visible = showControls || isHighlightMode,
                 enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + slideInVertically { it },
@@ -650,6 +675,7 @@ fun PdfViewerScreen(
                     modifier = Modifier
                         .then(if (!isFullscreen) Modifier.navigationBarsPadding() else Modifier)
                         .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .widthIn(max = 680.dp)
                         .fillMaxWidth()
                 ) {
                     if (isHighlightMode) {
@@ -715,15 +741,17 @@ fun PdfViewerScreen(
                         }
                     } else {
                         Column(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier.padding(
+                                horizontal = 18.dp,
+                                vertical = if (isLandscape) 10.dp else 14.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Selector táctil de página con peso tipográfico variable
                                 Surface(
                                     onClick = { showJumpDialog = true },
                                     shape = RoundedCornerShape(18.dp),
@@ -760,7 +788,6 @@ fun PdfViewerScreen(
                                     }
                                 }
 
-                                // Insignia Bold grande de progreso
                                 val progressPercent = (((pagerState.currentPage + 1).toFloat() / safePageCount) * 100).toInt()
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
@@ -1150,7 +1177,7 @@ private fun FastScrollThumb(
             .width(48.dp)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(vertical = 104.dp)
+            .padding(vertical = 88.dp)
             .onSizeChanged { trackHeightPx = it.height }
     ) {
         if (trackHeightPx > 0) {
@@ -1226,6 +1253,10 @@ private fun PdfPageWithHighlights(
     renderMutex: Mutex,
     pageIndex: Int,
     isCurrentPage: Boolean,
+    fallbackWidthDp: Dp,
+    fallbackHeightDp: Dp,
+    maxContainerWidthDp: Dp,
+    maxContainerHeightDp: Dp,
     highlights: List<PdfHighlight>,
     isHighlightMode: Boolean,
     isZoomLocked: Boolean,
@@ -1287,20 +1318,30 @@ private fun PdfPageWithHighlights(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
         val bmp = pageBitmap
         if (bmp != null) {
-            val aspectRatio = bmp.width.toFloat() / bmp.height.toFloat()
+            val bmpRatio = (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(0.45f, 1.8f)
+
+            // Calcula ancho y alto exactos que caben dentro de la pantalla en cualquier orientación
+            val exactWidthDp: Dp
+            val exactHeightDp: Dp
+            if (maxContainerWidthDp / bmpRatio <= maxContainerHeightDp) {
+                exactWidthDp = maxContainerWidthDp
+                exactHeightDp = maxContainerWidthDp / bmpRatio
+            } else {
+                exactHeightDp = maxContainerHeightDp
+                exactWidthDp = maxContainerHeightDp * bmpRatio
+            }
+
             val pageShape = RoundedCornerShape(28.dp)
 
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(aspectRatio)
+                    .width(exactWidthDp)
+                    .height(exactHeightDp)
                     .onSizeChanged { cardSize = it }
                     .graphicsLayer {
                         scaleX = effectiveScale
@@ -1457,7 +1498,14 @@ private fun PdfPageWithHighlights(
                 }
             }
         } else {
-            CircularProgressIndicator(color = accentColor.copy(alpha = 0.7f))
+            Box(
+                modifier = Modifier
+                    .width(fallbackWidthDp)
+                    .height(fallbackHeightDp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = accentColor.copy(alpha = 0.7f))
+            }
         }
     }
 }
