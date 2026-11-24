@@ -151,6 +151,19 @@ class MainActivity : ComponentActivity() {
                                 } else it
                             }
                             updateLibrary(updatedList)
+                        },
+                        onNotebookUpdated = { updatedStrokes, updatedPattern ->
+                            val updatedList = books.map {
+                                if (it.id == currentActive.id) {
+                                    val updated = it.copy(
+                                        notebookStrokes = updatedStrokes,
+                                        notebookPattern = updatedPattern
+                                    )
+                                    activeBook = updated
+                                    updated
+                                } else it
+                            }
+                            updateLibrary(updatedList)
                         }
                     )
                 } else {
@@ -249,6 +262,26 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val isDown = event.action == android.view.KeyEvent.ACTION_DOWN
+        val isUp = event.action == android.view.KeyEvent.ACTION_UP
+        if ((isDown || isUp) && StylusHardwareButtonLatch.onKeyEvent(event.keyCode, isDown)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        StylusHardwareButtonLatch.onMotionEvent(event)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            StylusHardwareButtonLatch.releaseAll()
         }
     }
 }

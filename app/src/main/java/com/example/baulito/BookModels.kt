@@ -17,6 +17,13 @@ enum class LibrarySortOption(val label: String) {
     AUTHOR_ASC("Autor (A-Z)")
 }
 
+enum class NotePaperPattern(val label: String) {
+    LINES("Rayas"),
+    GRID("Cuadrícula"),
+    DOTS("Puntos"),
+    BLANK("Lisa")
+}
+
 data class BookTag(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -26,12 +33,32 @@ data class BookTag(
 data class PdfHighlight(
     val id: String = UUID.randomUUID().toString(),
     val pageIndex: Int,
-    // Coordenadas normalizadas (0f..1f) relativas a la página para que funcionen con cualquier zoom
-    val startX: Float,
-    val startY: Float,
-    val endX: Float,
-    val endY: Float,
-    val colorHex: Long = 0x80FFEB3B // Amarillo translúcido por defecto
+    val startX: Float = 0f,
+    val startY: Float = 0f,
+    val endX: Float = 0f,
+    val endY: Float = 0f,
+    val colorHex: Long = 0x80FFEB3B,
+    val samples: List<NoteSample>? = null,
+    val baseWidthRatio: Float = 0.022f
+) {
+    val safeSamples: List<NoteSample> get() = samples.orEmpty()
+}
+
+data class NoteSample(
+    val x: Float,
+    val y: Float,
+    val pressure: Float = 0.5f,
+    val timeMs: Long = 0L
+)
+
+data class NoteStroke(
+    val id: String = UUID.randomUUID().toString(),
+    val pageIndex: Int,
+    val samples: List<NoteSample> = emptyList(),
+    val colorHex: Long = 0xFF1A1C1E,
+    val baseWidthRatio: Float = 0.0045f,
+    val pressureSensitive: Boolean = true,
+    val isHighlighter: Boolean = false
 )
 
 data class PdfBook(
@@ -47,13 +74,18 @@ data class PdfBook(
     val tagIds: List<String>? = emptyList(),
     val isFavorite: Boolean = false,
     val highlights: List<PdfHighlight>? = emptyList(),
-    val bookmarkedPages: List<Int>? = emptyList()
+    val bookmarkedPages: List<Int>? = emptyList(),
+    val notebookStrokes: List<NoteStroke>? = emptyList(),
+    val notebookPattern: NotePaperPattern? = NotePaperPattern.LINES
 ) {
     val safeAuthor: String get() = author.orEmpty()
     val safeStatus: ReadingStatus get() = status ?: ReadingStatus.TO_READ
     val safeTagIds: List<String> get() = tagIds.orEmpty()
     val safeHighlights: List<PdfHighlight> get() = highlights.orEmpty()
     val safeBookmarks: List<Int> get() = bookmarkedPages.orEmpty()
+    val safeNotebookStrokes: List<NoteStroke> get() = notebookStrokes.orEmpty()
+    val safeNotebookPattern: NotePaperPattern get() = notebookPattern ?: NotePaperPattern.LINES
+
     val progress: Float
         get() = when {
             safeStatus == ReadingStatus.COMPLETED -> 1f
@@ -97,7 +129,9 @@ class LocalLibraryStorage(context: Context) {
                     status = it.status ?: ReadingStatus.TO_READ,
                     tagIds = it.tagIds.orEmpty(),
                     highlights = it.highlights.orEmpty(),
-                    bookmarkedPages = it.bookmarkedPages.orEmpty()
+                    bookmarkedPages = it.bookmarkedPages.orEmpty(),
+                    notebookStrokes = it.notebookStrokes.orEmpty(),
+                    notebookPattern = it.notebookPattern ?: NotePaperPattern.LINES
                 )
             } ?: emptyList()
         } catch (e: Exception) {
